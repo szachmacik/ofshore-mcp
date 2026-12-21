@@ -26,13 +26,13 @@ MCP Server giving Claude Desktop / Cursor full access to the ofshore.dev ecosyst
     "ofshore": {
       "command": "docker",
       "args": ["run", "-i", "--rm",
-        "-e", "SUPABASE_URL=https://blgdhfcosqjzrutncbbr.supabase.co",
         "-e", "SUPABASE_SERVICE_KEY=YOUR_KEY",
-        "-e", "GROQ_API_KEY=YOUR_GROQ_KEY",
-        "-e", "UPSTASH_URL=YOUR_UPSTASH_URL",
-        "-e", "UPSTASH_TOKEN=YOUR_TOKEN",
-        "-e", "TELEGRAM_TOKEN=YOUR_BOT_TOKEN",
-        "-e", "CF_API_TOKEN=YOUR_CF_TOKEN",
+        "-e", "COOLIFY_TOKEN=YOUR_COOLIFY_TOKEN",
+        "-e", "TG_BOT=YOUR_BOT_TOKEN",
+        "-e", "TG_CHAT=YOUR_CHAT_ID",
+        "-e", "BRAIN_KEY=YOUR_BRAIN_KEY",
+        "-e", "UPSTASH_TOKEN=YOUR_UPSTASH_TOKEN",
+        "-e", "GITHUB_TOKEN=YOUR_GITHUB_TOKEN",
         "ghcr.io/szachmacik/ofshore-mcp:latest"
       ]
     }

@@ -30,6 +30,7 @@ import asyncio
 import json
 import os
 from typing import Any
+from urllib.parse import quote
 
 import httpx
 from mcp.server import Server
@@ -223,7 +224,7 @@ async def handle_cm_groq(args):
     return json.dumps({"text": d.get("text",""), "cached": d.get("cached"), "latency_ms": d.get("latency_ms")})
 
 async def handle_cm_state(args):
-    r = await client.get(f"{CM_URL}/state/{args['key']}")
+    r = await client.get(f"{CM_URL}/state/{quote(args['key'], safe='')}")
     return r.text[:500]
 
 async def handle_n8n_trigger(args):
@@ -232,12 +233,13 @@ async def handle_n8n_trigger(args):
     return r.text[:300]
 
 async def handle_upstash_get(args):
-    r = await client.get(f"{UPSTASH}/get/{args['key']}", headers=uh)
+    r = await client.get(f"{UPSTASH}/get/{quote(args['key'], safe='')}", headers=uh)
     return r.text[:500]
 
 async def handle_upstash_set(args):
     ttl = args.get("ttl_seconds", 3600)
-    r = await client.get(f"{UPSTASH}/set/{args['key']}/{args['value']}/EX/{ttl}", headers=uh)
+    key, value = quote(args["key"], safe=""), quote(str(args["value"]), safe="")
+    r = await client.get(f"{UPSTASH}/set/{key}/{value}/EX/{ttl}", headers=uh)
     return r.text[:100]
 
 async def handle_github_get(args):
@@ -260,6 +262,12 @@ async def handle_github_put(args):
     d = r2.json()
     return f"commit: {d.get('commit',{}).get('sha','err')[:12]} | status: {r2.status_code}"
 
+async def _hub_status():
+    try:
+        return (await client.get("https://hub.ofshore.dev/api/health", timeout=5)).status_code
+    except Exception as e:
+        return f"error: {str(e)[:40]}"
+
 async def handle_ecosystem_audit(args):
     workers = [
         "brain-router","cognitive-mind","agent-router","n8n-bridge",
@@ -278,7 +286,7 @@ async def handle_ecosystem_audit(args):
     return json.dumps({
         "score": f"{ok}/{len(workers)}",
         "workers": {n: {"code":c,"info":i} for n,c,i in results},
-        "integration_hub": (await client.get("https://hub.ofshore.dev/api/health", timeout=5)).status_code,
+        "integration_hub": await _hub_status(),
     }, indent=2)
 
 async def handle_worker_call(args):
@@ -341,5 +349,8 @@ async def main():
     async with stdio_server() as (r, w):
         await server.run(r, w, server.create_initialization_options())
 
-if __name__ == "__main__":
+def run():
     asyncio.run(main())
+
+if __name__ == "__main__":
+    run()
