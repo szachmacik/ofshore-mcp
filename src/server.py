@@ -29,6 +29,7 @@ Tools:
 import asyncio
 import json
 import os
+import re
 from typing import Any
 
 import httpx
@@ -45,18 +46,18 @@ from mcp.types import (
 
 # ── Config ────────────────────────────────────────────────────────────────────
 SUPA_URL   = "https://blgdhfcosqjzrutncbbr.supabase.co"
-SUPA_SVC   = os.getenv("SUPABASE_SERVICE_KEY", "SET_VIA_ENV")
+SUPA_SVC   = os.getenv("SUPABASE_SERVICE_KEY", "")
 COOLIFY    = "https://coolify.ofshore.dev"
-COOLIFY_T  = os.getenv("COOLIFY_TOKEN", "SET_VIA_ENV")
-TG_BOT     = os.getenv("TG_BOT", "SET_VIA_ENV")
-TG_CHAT    = os.getenv("TG_CHAT", "SET_VIA_ENV")
+COOLIFY_T  = os.getenv("COOLIFY_TOKEN", "")
+TG_BOT     = os.getenv("TELEGRAM_BOT_TOKEN") or os.getenv("TG_BOT", "")
+TG_CHAT    = os.getenv("TELEGRAM_CHAT_ID") or os.getenv("TG_CHAT", "")
 BRAIN      = "https://brain-router.maciej-koziej01.workers.dev"
-BRAIN_KEY  = os.getenv("BRAIN_KEY", "SET_VIA_ENV")
+BRAIN_KEY  = os.getenv("BRAIN_KEY", "")
 CM_URL     = "https://cognitive-mind.maciej-koziej01.workers.dev"
 N8N_BRIDGE = "https://n8n-bridge.maciej-koziej01.workers.dev"
 UPSTASH    = "https://fresh-walleye-84119.upstash.io"
-UPSTASH_T  = os.getenv("UPSTASH_TOKEN", "SET_VIA_ENV")
-GITHUB_T   = os.getenv("GITHUB_TOKEN", "SET_VIA_ENV")
+UPSTASH_T  = os.getenv("UPSTASH_TOKEN", "")
+GITHUB_T   = os.getenv("GITHUB_TOKEN", "")
 
 sh = {"apikey": SUPA_SVC, "Authorization": f"Bearer {SUPA_SVC}", "Content-Type": "application/json"}
 ch = {"Authorization": f"Bearer {COOLIFY_T}"}
@@ -65,6 +66,17 @@ gh = {"Authorization": f"token {GITHUB_T}", "Accept": "application/vnd.github.v3
 
 server = Server("ofshore-ecosystem")
 client = httpx.AsyncClient(timeout=20.0)
+
+
+def require_env(*names: str) -> None:
+    missing = [name for name in names if not os.getenv(name)]
+    if missing:
+        raise RuntimeError("Required environment variable(s) missing: " + ", ".join(missing))
+
+
+def require_enabled(flag: str) -> None:
+    if os.getenv(flag, "").strip().lower() not in {"1", "true", "yes", "on"}:
+        raise RuntimeError(f"Operation disabled; set {flag}=true to explicitly enable it.")
 
 # ── Tools definition ──────────────────────────────────────────────────────────
 TOOLS = [
@@ -147,14 +159,21 @@ TOOLS = [
 
 # ── Tool handlers ─────────────────────────────────────────────────────────────
 async def handle_execute_sql(args):
+    require_enabled("ALLOW_REMOTE_SQL")
+    require_env("SUPABASE_SERVICE_KEY")
+    sql = args.get("sql", "").strip()
+    if not sql or len(sql) > 20000:
+        raise ValueError("sql must contain 1–20000 characters")
     r = await client.post(f"{SUPA_URL}/rest/v1/rpc/execute_sql_with_result",
-        headers=sh, json={"query": args["sql"]})
+        headers=sh, json={"query": sql})
     if r.status_code == 200:
         return r.text[:3000]
     # Fallback to direct query for SELECTs
     return f"Error {r.status_code}: {r.text[:200]}"
 
 async def handle_deploy_app(args):
+    require_enabled("ALLOW_COOLIFY_MUTATIONS")
+    require_env("COOLIFY_TOKEN")
     uuid = args.get("uuid")
     if not uuid and args.get("name"):
         r = await client.get(f"{COOLIFY}/api/v1/applications", headers=ch)
@@ -171,6 +190,7 @@ async def handle_deploy_app(args):
     return json.dumps({"queued": True, "deploy_uuid": dep.get("deployment_uuid","?"), "app": uuid})
 
 async def handle_app_status(args):
+    require_env("COOLIFY_TOKEN")
     apps_r = await client.get(f"{COOLIFY}/api/v1/applications", headers=ch)
     svcs_r = await client.get(f"{COOLIFY}/api/v1/services", headers=ch)
     apps = apps_r.json() if apps_r.status_code == 200 else []
@@ -194,6 +214,7 @@ async def handle_app_status(args):
     return json.dumps(result, indent=2)
 
 async def handle_send_telegram(args):
+    require_env("TELEGRAM_BOT_TOKEN" if os.getenv("TELEGRAM_BOT_TOKEN") else "TG_BOT", "TELEGRAM_CHAT_ID" if os.getenv("TELEGRAM_CHAT_ID") else "TG_CHAT")
     msg = args["message"]
     parse_mode = args.get("parse_mode","")
     payload = {"chat_id": TG_CHAT, "text": msg}
@@ -203,6 +224,7 @@ async def handle_send_telegram(args):
     return f"Sent: {d.get('ok')} | message_id: {d.get('result',{}).get('message_id','?')}"
 
 async def handle_brain_router_chat(args):
+    require_env("BRAIN_KEY")
     r = await client.post(f"{BRAIN}/chat",
         headers={"Content-Type":"application/json","x-app-token":BRAIN_KEY,"x-urgency":"realtime"},
         json={"prompt": args["prompt"], "force_path": args.get("path","reflex")})
@@ -232,15 +254,20 @@ async def handle_n8n_trigger(args):
     return r.text[:300]
 
 async def handle_upstash_get(args):
+    require_env("UPSTASH_TOKEN")
     r = await client.get(f"{UPSTASH}/get/{args['key']}", headers=uh)
     return r.text[:500]
 
 async def handle_upstash_set(args):
+    require_env("UPSTASH_TOKEN")
     ttl = args.get("ttl_seconds", 3600)
+    if not 1 <= ttl <= 2592000:
+        raise ValueError("ttl_seconds must be between 1 and 2592000")
     r = await client.get(f"{UPSTASH}/set/{args['key']}/{args['value']}/EX/{ttl}", headers=uh)
     return r.text[:100]
 
 async def handle_github_get(args):
+    require_env("GITHUB_TOKEN")
     import base64
     r = await client.get(f"https://api.github.com/repos/{args['repo']}/contents/{args['path']}", headers=gh)
     if r.status_code == 200:
@@ -249,11 +276,16 @@ async def handle_github_get(args):
     return f"Error {r.status_code}: {r.text[:200]}"
 
 async def handle_github_put(args):
+    require_enabled("ALLOW_GITHUB_WRITES")
+    require_env("GITHUB_TOKEN", "GITHUB_WRITE_BRANCH")
+    write_branch = os.getenv("GITHUB_WRITE_BRANCH", "").strip()
+    if write_branch in {"main", "master"}:
+        raise RuntimeError("GITHUB_WRITE_BRANCH must be a non-default feature branch")
     import base64
     # Get SHA
     r = await client.get(f"https://api.github.com/repos/{args['repo']}/contents/{args['path']}", headers=gh)
     sha = r.json().get("sha","") if r.status_code == 200 else ""
-    payload = {"message": args["message"], "content": base64.b64encode(args["content"].encode()).decode()}
+    payload = {"message": args["message"], "content": base64.b64encode(args["content"].encode()).decode(), "branch": write_branch}
     if sha: payload["sha"] = sha
     r2 = await client.put(f"https://api.github.com/repos/{args['repo']}/contents/{args['path']}",
         headers=gh, json=payload)
@@ -282,8 +314,12 @@ async def handle_ecosystem_audit(args):
     }, indent=2)
 
 async def handle_worker_call(args):
-    worker = args["worker"]
+    worker = args["worker"].strip()
+    if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,62}", worker):
+        raise ValueError("worker must be a valid Worker subdomain slug")
     path = args.get("path", "/health")
+    if not path.startswith("/") or path.startswith("//") or "\\r" in path or "\\n" in path:
+        raise ValueError("path must be a relative absolute-path beginning with one slash")
     method = args.get("method","GET")
     url = f"https://{worker}.maciej-koziej01.workers.dev{path}"
     if method == "GET":
@@ -293,6 +329,8 @@ async def handle_worker_call(args):
     return r.text[:2000]
 
 async def handle_coolify_restart(args):
+    require_enabled("ALLOW_COOLIFY_MUTATIONS")
+    require_env("COOLIFY_TOKEN")
     r = await client.post(f"{COOLIFY}/api/v1/applications/{args['uuid']}/restart", headers=ch)
     return f"restart: {r.status_code} {r.text[:100]}"
 
@@ -341,5 +379,9 @@ async def main():
     async with stdio_server() as (r, w):
         await server.run(r, w, server.create_initialization_options())
 
-if __name__ == "__main__":
+def run() -> None:
     asyncio.run(main())
+
+
+if __name__ == "__main__":
+    run()
