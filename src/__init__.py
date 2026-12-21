@@ -1,0 +1,1 @@
+"""ofshore-mcp package."""
