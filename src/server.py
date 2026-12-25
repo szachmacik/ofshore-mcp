@@ -46,18 +46,18 @@ from mcp.types import (
 
 # ── Config ────────────────────────────────────────────────────────────────────
 SUPA_URL   = "https://blgdhfcosqjzrutncbbr.supabase.co"
-SUPA_SVC   = os.getenv("SUPABASE_SERVICE_KEY", "SET_VIA_ENV")
+SUPA_SVC   = os.getenv("SUPABASE_SERVICE_KEY", "")
 COOLIFY    = "https://coolify.ofshore.dev"
-COOLIFY_T  = os.getenv("COOLIFY_TOKEN", "SET_VIA_ENV")
-TG_BOT     = os.getenv("TG_BOT", "SET_VIA_ENV")
-TG_CHAT    = os.getenv("TG_CHAT", "SET_VIA_ENV")
+COOLIFY_T  = os.getenv("COOLIFY_TOKEN", "")
+TG_BOT     = os.getenv("TG_BOT", "")
+TG_CHAT    = os.getenv("TG_CHAT", "")
 BRAIN      = "https://brain-router.maciej-koziej01.workers.dev"
-BRAIN_KEY  = os.getenv("BRAIN_KEY", "SET_VIA_ENV")
+BRAIN_KEY  = os.getenv("BRAIN_KEY", "")
 CM_URL     = "https://cognitive-mind.maciej-koziej01.workers.dev"
 N8N_BRIDGE = "https://n8n-bridge.maciej-koziej01.workers.dev"
 UPSTASH    = "https://fresh-walleye-84119.upstash.io"
-UPSTASH_T  = os.getenv("UPSTASH_TOKEN", "SET_VIA_ENV")
-GITHUB_T   = os.getenv("GITHUB_TOKEN", "SET_VIA_ENV")
+UPSTASH_T  = os.getenv("UPSTASH_TOKEN", "")
+GITHUB_T   = os.getenv("GITHUB_TOKEN", "")
 
 sh = {"apikey": SUPA_SVC, "Authorization": f"Bearer {SUPA_SVC}", "Content-Type": "application/json"}
 ch = {"Authorization": f"Bearer {COOLIFY_T}"}
